@@ -12,24 +12,27 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Prepare project folder
+      - name: Find or extract Android project
         id: prep
         run: |
-          if [ -f "settings.gradle.kts" ]; then
-            echo "dir=." >> "$GITHUB_OUTPUT"
-          elif [ -f "gbs-android/settings.gradle.kts" ]; then
-            echo "dir=gbs-android" >> "$GITHUB_OUTPUT"
-          else
-            ZIP_FILE=$(ls -t *.zip 2>/dev/null | head -n 1 || true)
+          echo "=== Repository files ==="
+          find . -maxdepth 3 -not -path './.git/*'
+          FOUND=$(find . -maxdepth 4 -name "settings.gradle.kts" | head -n 1 || true)
+          if [ -z "$FOUND" ]; then
+            ZIP_FILE=$(find . -maxdepth 2 -name "*.zip" | head -n 1 || true)
             if [ -n "$ZIP_FILE" ]; then
+              echo "Extracting $ZIP_FILE ..."
               unzip -q -o "$ZIP_FILE" -d extracted
-              FOUND=$(find extracted -name "settings.gradle.kts" | head -n 1)
-              echo "dir=$(dirname "$FOUND")" >> "$GITHUB_OUTPUT"
-            else
-              FOUND=$(find . -name "settings.gradle.kts" | head -n 1)
-              echo "dir=$(dirname "$FOUND")" >> "$GITHUB_OUTPUT"
+              FOUND=$(find extracted -name "settings.gradle.kts" | head -n 1 || true)
             fi
           fi
+          if [ -z "$FOUND" ]; then
+            echo "ERROR: Could not find settings.gradle.kts or any ZIP containing it."
+            exit 1
+          fi
+          DIR=$(dirname "$FOUND")
+          echo "Using project directory: $DIR"
+          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -44,10 +47,11 @@ jobs:
 
       - name: Build Debug APK
         working-directory: ${{ steps.prep.outputs.dir }}
-        run: gradle assembleDebug
+        run: gradle assembleDebug --stacktrace
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: GreatBodySystem-APK
           path: ${{ steps.prep.outputs.dir }}/app/build/outputs/apk/debug/app-debug.apk
+
