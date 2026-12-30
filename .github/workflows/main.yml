@@ -12,46 +12,57 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Find or extract Android project
+      - name: Find or extract Capacitor project
         id: prep
         run: |
-          echo "=== Repository files ==="
-          find . -maxdepth 3 -not -path './.git/*'
-          FOUND=$(find . -maxdepth 4 -name "settings.gradle.kts" | head -n 1 || true)
-          if [ -z "$FOUND" ]; then
+          if [ -f "capacitor.config.json" ] && [ -d "www" ]; then
+            DIR="."
+          else
             ZIP_FILE=$(find . -maxdepth 2 -name "*.zip" | head -n 1 || true)
-            if [ -n "$ZIP_FILE" ]; then
-              echo "Extracting $ZIP_FILE ..."
-              unzip -q -o "$ZIP_FILE" -d extracted
-              FOUND=$(find extracted -name "settings.gradle.kts" | head -n 1 || true)
+            if [ -z "$ZIP_FILE" ]; then
+              echo "ERROR: Could not find capacitor.config.json or any ZIP containing it."
+              exit 1
             fi
+            echo "Extracting $ZIP_FILE ..."
+            unzip -q -o "$ZIP_FILE" -d extracted
+            CFG=$(find extracted -maxdepth 3 -name "capacitor.config.json" | head -n 1 || true)
+            if [ -z "$CFG" ]; then
+              echo "ERROR: capacitor.config.json not found inside $ZIP_FILE."
+              exit 1
+            fi
+            DIR=$(dirname "$CFG")
           fi
-          if [ -z "$FOUND" ]; then
-            echo "ERROR: Could not find settings.gradle.kts or any ZIP containing it."
-            exit 1
-          fi
-          DIR=$(dirname "$FOUND")
           echo "Using project directory: $DIR"
           echo "dir=$DIR" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
-          distribution: 'temurin'
-          java-version: '17'
+          distribution: "temurin"
+          java-version: "17"
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.7'
-
-      - name: Build Debug APK
+      - name: Run checks and tests
         working-directory: ${{ steps.prep.outputs.dir }}
-        run: gradle assembleDebug --stacktrace
+        run: |
+          npm run check
+          npm test
+
+      - name: Build Capacitor Android project
+        working-directory: ${{ steps.prep.outputs.dir }}
+        run: |
+          npm install
+          npx cap add android
+          npx cap sync android
+          chmod +x android/gradlew
+          cd android && ./gradlew assembleDebug --no-daemon
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: GreatBodySystem-APK
-          path: ${{ steps.prep.outputs.dir }}/app/build/outputs/apk/debug/app-debug.apk
-
+          name: MimarAlSelf-APK
+          path: ${{ steps.prep.outputs.dir }}/android/app/build/outputs/apk/debug/app-debug.apk
