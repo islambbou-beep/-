@@ -23,9 +23,6 @@ jobs:
           distribution: "temurin"
           java-version: "17"
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Locate or extract project
         run: |
           if [ -f "package.json" ] && [ -d "www" ]; then
@@ -62,7 +59,7 @@ jobs:
             npx cap add android
           fi
           rm -rf android/app/src/main/res/mipmap-anydpi-v26
-          python3 -m pip install --quiet pillow
+          python3 -m pip install --quiet --break-system-packages pillow || python3 -m pip install --quiet pillow
           python3 - << 'PY'
           import os
           from PIL import Image
